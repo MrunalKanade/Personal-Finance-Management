@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">WealthVault</string>
+    <string name="tagline">Personal Wealth &amp; Asset Management</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_dashboard">Overview</string>
+    <string name="nav_portfolio">Portfolio</string>
+    <string name="nav_cashflow">Cash Flow</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_assistant">Assistant</string>
+    <string name="nav_settings">Settings</string>
+    <string name="privacy_toggle_desc">Toggle balance visibility</string>
+    <string name="ai_disclaimer">Informational summary based on your recorded data only — not guaranteed financial or investment advice.</string>
+    <string name="vault_storage_note">Files stay on private device storage via Android document permissions. Only metadata is synced securely to your account.</string>
+</resources>

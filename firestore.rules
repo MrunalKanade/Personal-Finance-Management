@@ -1,0 +1,783 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptDateStr(data, field) {
+      return !(field in data) || data[field] == null || data[field] == '' || isValidDateStr(data[field]);
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptNum(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidMoney(val) {
+      return val is number && val >= 0 && val <= 100000000000;
+    }
+
+    function isValidOptSafeUri(data, field, maxLen) {
+      return !(field in data) || data[field] == null || data[field] == '' || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        data[field].matches('^content://[^\\s\\r\\n]+$') &&
+        !data[field].matches('.*\\.\\..*')
+      );
+    }
+
+    function isValidTs(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidOptBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function isValidOptHashList(data, field, maxItems) {
+      return !(field in data) || data[field] == null || (
+        data[field] is list &&
+        data[field].size() <= maxItems
+      );
+    }
+
+    // --- ENTITY VALIDATORS ---
+    function isValidOptFlag(data, field) {
+      return data.get(field, false) == null || data.get(field, false) is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (data.get('email', '') is string && data.get('email', '').size() <= 200) &&
+        (data.get('phoneNumber', '') is string && data.get('phoneNumber', '').size() <= 32) &&
+        (data.get('dateOfBirth', '') == '' || isValidDateStr(data.get('dateOfBirth', ''))) &&
+        (data.get('address', '') is string && data.get('address', '').size() <= 300) &&
+        (data.get('country', '') is string && data.get('country', '').size() <= 80) &&
+        (data.get('photoLocalUri', '') == '' || (
+          data.get('photoLocalUri', '') is string &&
+          data.get('photoLocalUri', '').size() <= 500 &&
+          data.get('photoLocalUri', '').matches('^content://[^\\s\\r\\n]+$') &&
+          !data.get('photoLocalUri', '').matches('.*\\.\\..*')
+        )) &&
+        data.baseCurrency in ['INR', 'USD', 'EUR'] &&
+        data.get('numberFormat', 'INDIAN') in ['INDIAN', 'INTL'] &&
+        data.get('dateFormat', 'DD/MM/YYYY') in ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'] &&
+        data.get('financialYearStart', 'APRIL') in ['APRIL', 'JANUARY'] &&
+        data.get('defaultDashboardPeriod', 'THIS_MONTH') in ['THIS_MONTH', 'LAST_MONTH', 'LAST_3_MONTHS', 'THIS_FY', 'LAST_FY', 'CUSTOM'] &&
+        data.get('themeMode', 'SYSTEM') in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.get('sidebarCompact', false) is bool &&
+        data.get('dashShowCharts', true) is bool &&
+        data.get('dashShowQuickActions', true) is bool &&
+        data.get('dashShowRecentActivity', true) is bool &&
+        data.get('notifSip', true) is bool &&
+        data.get('notifFd', true) is bool &&
+        data.get('notifEmi', true) is bool &&
+        data.get('notifBills', true) is bool &&
+        data.get('notifTax', true) is bool &&
+        data.get('notifInvestments', true) is bool &&
+        data.get('notifSecurity', true) is bool &&
+        data.get('totpEnabled', false) is bool &&
+        (data.get('totpRecoveryHashes', []) is list && data.get('totpRecoveryHashes', []).size() <= 12) &&
+        (data.get('totpLastUsedStep', 0) is number && data.get('totpLastUsedStep', 0) >= 0) &&
+        (data.get('totpFailedAttempts', 0) is number && data.get('totpFailedAttempts', 0) >= 0 && data.get('totpFailedAttempts', 0) <= 1000) &&
+        (data.get('totpLockoutUntilMs', 0) is number && data.get('totpLockoutUntilMs', 0) >= 0) &&
+        (data.get('totpEnrolledAt', '') == '' || isValidDateStr(data.get('totpEnrolledAt', ''))) &&
+        isValidMoney(data.savingsBalance) &&
+        data.hideBalances is bool &&
+        data.aiConsentAccepted is bool &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidLoginSession(data, userId) {
+      return data.userId == userId &&
+        data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 80 &&
+        data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+        data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40 &&
+        isValidOptStr(data, 'appVersion', 40) &&
+        isValidDateStr(data.lastActiveIso) &&
+        data.status in ['ACTIVE', 'REVOKED'] &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidProperty(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.propertyType in ['HOUSE', 'APARTMENT', 'LAND', 'COMMERCIAL', 'OTHER'] &&
+        isValidOptStr(data, 'address', 300) &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        isValidDateStr(data.purchaseDate) &&
+        isValidMoney(data.purchasePrice) &&
+        isValidMoney(data.currentValue) &&
+        data.ownershipType in ['SOLE', 'JOINT', 'FAMILY'] &&
+        data.ownershipPct is number && data.ownershipPct > 0 && data.ownershipPct <= 100 &&
+        data.area is number && data.area >= 0 && data.area <= 10000000 &&
+        data.areaUnit in ['SQFT', 'SQM', 'ACRE', 'GUNTHA'] &&
+        isValidOptStr(data, 'registrationRef', 120) &&
+        isValidOptStr(data, 'loanRef', 120) &&
+        isValidOptNum(data, 'registrationCharges', 0, 100000000000) &&
+        isValidOptNum(data, 'additionalCosts', 0, 100000000000) &&
+        isValidOptNum(data, 'outstandingLoanAmount', 0, 100000000000) &&
+        isValidOptNum(data, 'monthlyRentalIncome', 0, 100000000000) &&
+        isValidOptNum(data, 'annualMaintenance', 0, 100000000000) &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidValuationHistory(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.propertyId) &&
+        isValidMoney(data.estimatedValue) &&
+        isValidDateStr(data.valuationDate) &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidFixedDeposit(data, userId) {
+      return data.userId == userId &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 120 &&
+        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 80 &&
+        isValidMoney(data.principal) &&
+        data.interestRate is number && data.interestRate >= 0 && data.interestRate <= 50 &&
+        isValidDateStr(data.startDate) &&
+        isValidDateStr(data.maturityDate) &&
+        data.durationMonths is int && data.durationMonths >= 0 && data.durationMonths <= 600 &&
+        data.fdType in ['CUMULATIVE', 'NON_CUMULATIVE'] &&
+        data.compoundingFreq in ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] &&
+        data.payoutFreq in ['ON_MATURITY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] &&
+        isValidOptNum(data, 'confirmedMaturity', 0, 100000000000) &&
+        isValidOptStr(data, 'nominee', 120) &&
+        data.status in ['ACTIVE', 'MATURED', 'CLOSED'] &&
+        (!('closureType' in data) || data.closureType in ['NONE', 'MATURED', 'PREMATURE']) &&
+        isValidOptDateStr(data, 'closureDate') &&
+        isValidOptNum(data, 'actualMaturityAmount', 0, 100000000000) &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidFdRenewal(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.fdId) &&
+        isValidDateStr(data.previousMaturityDate) &&
+        isValidDateStr(data.newMaturityDate) &&
+        isValidMoney(data.previousPrincipal) &&
+        isValidMoney(data.newPrincipal) &&
+        data.newInterestRate is number && data.newInterestRate >= 0 && data.newInterestRate <= 50 &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidInvestment(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category in ['MUTUAL_FUND', 'STOCK', 'SIP', 'PPF', 'EPF', 'BOND', 'GOLD', 'SILVER', 'OTHER'] &&
+        data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 120 &&
+        isValidDateStr(data.investmentDate) &&
+        isValidMoney(data.investedAmount) &&
+        data.units is number && data.units >= 0 && data.units <= 1000000000 &&
+        isValidMoney(data.currentValue) &&
+        isValidOptDateStr(data, 'valuationDate') &&
+        isValidOptDateStr(data, 'maturityDate') &&
+        data.status in ['ACTIVE', 'REDEEMED', 'MATURED'] &&
+        isValidOptStr(data, 'schemeType', 80) &&
+        isValidOptStr(data, 'folioNumber', 80) &&
+        (!('investmentMode' in data) || data.investmentMode == null || data.investmentMode == '' || data.investmentMode in ['LUMP_SUM', 'SIP']) &&
+        isValidOptNum(data, 'purchaseNav', 0, 100000000) &&
+        isValidOptNum(data, 'currentNav', 0, 100000000) &&
+        isValidOptStr(data, 'tickerSymbol', 32) &&
+        isValidOptStr(data, 'exchange', 32) &&
+        isValidOptNum(data, 'purchasePrice', 0, 100000000000) &&
+        isValidOptNum(data, 'currentPrice', 0, 100000000000) &&
+        isValidOptNum(data, 'brokerageCharges', 0, 100000000000) &&
+        isValidOptStr(data, 'accountNumber', 80) &&
+        isValidOptDateStr(data, 'openingDate') &&
+        isValidOptNum(data, 'interestRate', 0, 50) &&
+        isValidOptDateStr(data, 'withdrawalEligibilityDate') &&
+        isValidOptStr(data, 'nominee', 120) &&
+        isValidOptStr(data, 'customCategory', 80) &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidInvestmentTxn(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.investmentId) &&
+        data.txnType in ['BUY', 'SIP', 'WITHDRAWAL', 'DIVIDEND'] &&
+        isValidMoney(data.amount) &&
+        data.units is number && data.units >= 0 && data.units <= 1000000000 &&
+        isValidDateStr(data.txnDate) &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidSipPlan(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        isValidOptStr(data, 'fundName', 160) &&
+        isValidOptStr(data, 'provider', 120) &&
+        data.monthlyAmount is number && data.monthlyAmount > 0 && data.monthlyAmount <= 100000000000 &&
+        data.startMonth is string && data.startMonth.size() == 7 && data.startMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        isValidDateStr(data.startDate) &&
+        data.installmentDay is int && data.installmentDay >= 1 && data.installmentDay <= 31 &&
+        data.frequency in ['WEEKLY', 'MONTHLY', 'QUARTERLY'] &&
+        isValidOptDateStr(data, 'endDate') &&
+        isValidMoney(data.currentValue) &&
+        isValidOptDateStr(data, 'valuationDate') &&
+        data.status in ['ACTIVE', 'UPCOMING', 'DUE', 'PAID', 'MISSED', 'SKIPPED', 'PAUSED', 'COMPLETED', 'CANCELLED'] &&
+        isValidOptStr(data, 'schemeCategory', 80) &&
+        isValidOptStr(data, 'folioNumber', 80) &&
+        (!('totalInstallments' in data) || data.totalInstallments == null || (data.totalInstallments is int && data.totalInstallments >= 0 && data.totalInstallments <= 1200)) &&
+        isValidOptStr(data, 'nominee', 120) &&
+        isValidOptDateStr(data, 'cancelDate') &&
+        isValidOptStr(data, 'cancelReason', 400) &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidSipInstallment(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.sipId) &&
+        isValidOptStr(data, 'sipName', 140) &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        isValidDateStr(data.dueDate) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+        data.status in ['SCHEDULED', 'UPCOMING', 'DUE', 'PAID', 'MISSED', 'SKIPPED', 'CANCELLED'] &&
+        isValidOptDateStr(data, 'paidDate') &&
+        (!('installmentNumber' in data) || data.installmentNumber == null || (data.installmentNumber is int && data.installmentNumber >= 0 && data.installmentNumber <= 1200)) &&
+        isValidOptNum(data, 'actualAmountPaid', 0, 100000000000) &&
+        isValidOptStr(data, 'txnRef', 120) &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidSipAmountChange(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.sipId) &&
+        isValidMoney(data.previousAmount) &&
+        data.newAmount is number && data.newAmount > 0 && data.newAmount <= 100000000000 &&
+        data.effectiveMonth is string && data.effectiveMonth.size() == 7 && data.effectiveMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidSipStatusChange(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.sipId) &&
+        data.previousStatus in ['ACTIVE', 'UPCOMING', 'DUE', 'PAID', 'MISSED', 'SKIPPED', 'PAUSED', 'COMPLETED', 'CANCELLED'] &&
+        data.newStatus in ['ACTIVE', 'UPCOMING', 'DUE', 'PAID', 'MISSED', 'SKIPPED', 'PAUSED', 'COMPLETED', 'CANCELLED'] &&
+        isValidDateStr(data.effectiveDate) &&
+        isValidOptStr(data, 'reason', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidRecycleBinItem(data, userId) {
+      return data.userId == userId &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 40 &&
+        data.originalCollection in ['properties', 'fixedDeposits', 'investments', 'sipPlans', 'otherAssets', 'transactions', 'liabilities', 'documents', 'reminders', 'familyMembers', 'valuationHistory', 'fdRenewals', 'investmentTxns', 'loanRepayments'] &&
+        isValidId(data.originalId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidOptStr(data, 'summary', 300) &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 50000 &&
+        isValidDateStr(data.deletedAt) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidOtherAsset(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category in ['VEHICLE', 'JEWELRY', 'ART_COLLECTIBLE', 'RECEIVABLE', 'BUSINESS_EQUITY', 'CASH_RESERVE', 'OTHER'] &&
+        isValidOptDateStr(data, 'purchaseDate') &&
+        isValidMoney(data.purchaseValue) &&
+        isValidMoney(data.currentValue) &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId == userId &&
+        data.txnType in ['INCOME', 'EXPENSE', 'TRANSFER'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+        isValidDateStr(data.txnDate) &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 60 &&
+        isValidOptStr(data, 'description', 400) &&
+        data.recurring is bool &&
+        (!('recurringFreq' in data) || data.recurringFreq in ['NONE', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']) &&
+        (!('status' in data) || data.status in ['ACTUAL', 'EXPECTED']) &&
+        (!('linkedType' in data) || data.linkedType in ['NONE', 'PROPERTY', 'FD', 'INVESTMENT', 'SIP', 'LIABILITY', 'OTHER_ASSET']) &&
+        isValidOptStr(data, 'linkedId', 128) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidLiability(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in ['HOME_LOAN', 'PERSONAL_LOAN', 'VEHICLE_LOAN', 'EDUCATION_LOAN', 'OTHER'] &&
+        data.lender is string && data.lender.size() >= 1 && data.lender.size() <= 120 &&
+        isValidMoney(data.originalAmount) &&
+        isValidMoney(data.outstandingAmount) &&
+        data.interestRate is number && data.interestRate >= 0 && data.interestRate <= 60 &&
+        isValidDateStr(data.startDate) &&
+        isValidOptDateStr(data, 'endDate') &&
+        isValidMoney(data.emiAmount) &&
+        data.paymentFreq in ['MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+        isValidOptDateStr(data, 'nextEmiDate') &&
+        data.status in ['ACTIVE', 'CLOSED'] &&
+        isValidOptStr(data, 'notes', 1000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidLoanRepayment(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.liabilityId) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+        isValidMoney(data.principalComponent) &&
+        isValidMoney(data.interestComponent) &&
+        isValidDateStr(data.paymentDate) &&
+        isValidOptStr(data, 'note', 400) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidDocumentRecord(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category in ['SALE_DEED', 'REGISTRATION', 'FD_RECEIPT', 'BANK_STATEMENT', 'INVESTMENT_STATEMENT', 'TAX_RECEIPT', 'INSURANCE', 'LOAN_DOC', 'OTHER'] &&
+        data.linkedType in ['NONE', 'PROPERTY', 'FD', 'INVESTMENT', 'SIP', 'LIABILITY', 'OTHER_ASSET'] &&
+        isValidOptStr(data, 'linkedId', 128) &&
+        isValidOptStr(data, 'linkedName', 140) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800 &&
+        isValidOptSafeUri(data, 'localUri', 500) &&
+        isValidDateStr(data.uploadDate) &&
+        isValidOptStr(data, 'description', 600) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidReminder(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category in ['FD_MATURITY', 'PROPERTY_TAX', 'INSURANCE', 'EMI', 'CREDIT_CARD', 'UTILITY', 'ELECTRICITY', 'WATER', 'PPF', 'SIP', 'INCOME_TAX', 'ADVANCE_TAX', 'CUSTOM'] &&
+        isValidDateStr(data.dueDate) &&
+        data.advanceDays is int && data.advanceDays >= 0 && data.advanceDays <= 365 &&
+        data.recurringFreq in ['NONE', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] &&
+        isValidOptNum(data, 'amount', 0, 100000000000) &&
+        data.completed is bool &&
+        isValidOptStr(data, 'sourceKey', 140) &&
+        isValidOptStr(data, 'notes', 600) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidNetWorthSnapshot(data, userId) {
+      return data.userId == userId &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        isValidMoney(data.totalAssets) &&
+        isValidMoney(data.totalLiabilities) &&
+        data.netWorth is number && data.netWorth >= -100000000000 && data.netWorth <= 100000000000 &&
+        isValidMoney(data.propertyTotal) &&
+        isValidMoney(data.fdTotal) &&
+        isValidMoney(data.investmentTotal) &&
+        isValidMoney(data.savingsTotal) &&
+        isValidOptNum(data, 'otherAssetsTotal', 0, 100000000000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidAuditLog(data, userId) {
+      return data.userId == userId &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 40 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entitySummary is string && data.entitySummary.size() >= 1 && data.entitySummary.size() <= 200 &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidFamilyMember(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 60 &&
+        isValidOptStr(data, 'email', 200) &&
+        data.canViewAssets is bool &&
+        data.canViewLiabilities is bool &&
+        data.canViewDocuments is bool &&
+        data.status in ['PENDING', 'ACTIVE', 'REVOKED'] &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    // --- USER-ISOLATED COLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        request.resource.data.keys().hasAll(['userId', 'displayName', 'baseCurrency', 'savingsBalance', 'hideBalances', 'aiConsentAccepted', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'displayName', 'email', 'phoneNumber', 'dateOfBirth', 'address', 'country', 'photoLocalUri',
+          'baseCurrency', 'numberFormat', 'dateFormat', 'financialYearStart', 'defaultDashboardPeriod',
+          'themeMode', 'sidebarCompact', 'dashShowCharts', 'dashShowQuickActions', 'dashShowRecentActivity',
+          'notifSip', 'notifFd', 'notifEmi', 'notifBills', 'notifTax', 'notifInvestments', 'notifSecurity',
+          'totpEnabled', 'totpRecoveryHashes', 'totpLastUsedStep', 'totpFailedAttempts', 'totpLockoutUntilMs', 'totpEnrolledAt',
+          'savingsBalance', 'hideBalances', 'aiConsentAccepted', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'phoneNumber', 'dateOfBirth', 'address', 'country', 'photoLocalUri',
+          'baseCurrency', 'numberFormat', 'dateFormat', 'financialYearStart', 'defaultDashboardPeriod',
+          'themeMode', 'sidebarCompact', 'dashShowCharts', 'dashShowQuickActions', 'dashShowRecentActivity',
+          'notifSip', 'notifFd', 'notifEmi', 'notifBills', 'notifTax', 'notifInvestments', 'notifSecurity',
+          'totpEnabled', 'totpRecoveryHashes', 'totpLastUsedStep', 'totpFailedAttempts', 'totpLockoutUntilMs', 'totpEnrolledAt',
+          'savingsBalance', 'hideBalances', 'aiConsentAccepted', 'updatedAt'
+        ]) &&
+        isValidUserProfile(request.resource.data, userId);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /loginSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+          incoming().keys().hasAll(['userId', 'deviceId', 'deviceName', 'platform', 'lastActiveIso', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'deviceId', 'deviceName', 'platform', 'appVersion', 'lastActiveIso', 'status', 'createdAt', 'updatedAt']) &&
+          isValidLoginSession(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(sessionId) &&
+          isValidLoginSession(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'platform', 'appVersion', 'lastActiveIso', 'status', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /properties/{propertyId} {
+        allow get: if isOwner(userId) && isValidId(propertyId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(propertyId) &&
+          incoming().keys().hasAll(['userId', 'name', 'propertyType', 'city', 'purchaseDate', 'purchasePrice', 'currentValue', 'ownershipType', 'ownershipPct', 'area', 'areaUnit', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'propertyType', 'address', 'city', 'purchaseDate', 'purchasePrice', 'currentValue', 'ownershipType', 'ownershipPct', 'area', 'areaUnit', 'registrationRef', 'loanRef', 'registrationCharges', 'additionalCosts', 'outstandingLoanAmount', 'monthlyRentalIncome', 'annualMaintenance', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidProperty(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(propertyId) &&
+          isValidProperty(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'propertyType', 'address', 'city', 'purchaseDate', 'purchasePrice', 'currentValue', 'ownershipType', 'ownershipPct', 'area', 'areaUnit', 'registrationRef', 'loanRef', 'registrationCharges', 'additionalCosts', 'outstandingLoanAmount', 'monthlyRentalIncome', 'annualMaintenance', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(propertyId);
+      }
+
+      match /valuationHistory/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId) &&
+          incoming().keys().hasAll(['userId', 'propertyId', 'estimatedValue', 'valuationDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'propertyId', 'estimatedValue', 'valuationDate', 'note', 'createdAt', 'updatedAt']) &&
+          isValidValuationHistory(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(entryId) &&
+          isValidValuationHistory(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['estimatedValue', 'valuationDate', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /fixedDeposits/{fdId} {
+        allow get: if isOwner(userId) && isValidId(fdId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(fdId) &&
+          incoming().keys().hasAll(['userId', 'bankName', 'referenceNo', 'principal', 'interestRate', 'startDate', 'maturityDate', 'durationMonths', 'fdType', 'compoundingFreq', 'payoutFreq', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'bankName', 'referenceNo', 'principal', 'interestRate', 'startDate', 'maturityDate', 'durationMonths', 'fdType', 'compoundingFreq', 'payoutFreq', 'confirmedMaturity', 'nominee', 'status', 'closureType', 'closureDate', 'actualMaturityAmount', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidFixedDeposit(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(fdId) &&
+          isValidFixedDeposit(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['bankName', 'referenceNo', 'principal', 'interestRate', 'startDate', 'maturityDate', 'durationMonths', 'fdType', 'compoundingFreq', 'payoutFreq', 'confirmedMaturity', 'nominee', 'status', 'closureType', 'closureDate', 'actualMaturityAmount', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(fdId);
+      }
+
+      match /fdRenewals/{renewalId} {
+        allow get: if isOwner(userId) && isValidId(renewalId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(renewalId) &&
+          incoming().keys().hasAll(['userId', 'fdId', 'previousMaturityDate', 'newMaturityDate', 'previousPrincipal', 'newPrincipal', 'newInterestRate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'fdId', 'previousMaturityDate', 'newMaturityDate', 'previousPrincipal', 'newPrincipal', 'newInterestRate', 'note', 'createdAt', 'updatedAt']) &&
+          isValidFdRenewal(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(renewalId);
+      }
+
+      match /investments/{investmentId} {
+        allow get: if isOwner(userId) && isValidId(investmentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(investmentId) &&
+          incoming().keys().hasAll(['userId', 'name', 'category', 'provider', 'investmentDate', 'investedAmount', 'units', 'currentValue', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'category', 'provider', 'investmentDate', 'investedAmount', 'units', 'currentValue', 'valuationDate', 'maturityDate', 'status', 'schemeType', 'folioNumber', 'investmentMode', 'purchaseNav', 'currentNav', 'tickerSymbol', 'exchange', 'purchasePrice', 'currentPrice', 'brokerageCharges', 'accountNumber', 'openingDate', 'interestRate', 'withdrawalEligibilityDate', 'nominee', 'customCategory', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidInvestment(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(investmentId) &&
+          isValidInvestment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'provider', 'investmentDate', 'investedAmount', 'units', 'currentValue', 'valuationDate', 'maturityDate', 'status', 'schemeType', 'folioNumber', 'investmentMode', 'purchaseNav', 'currentNav', 'tickerSymbol', 'exchange', 'purchasePrice', 'currentPrice', 'brokerageCharges', 'accountNumber', 'openingDate', 'interestRate', 'withdrawalEligibilityDate', 'nominee', 'customCategory', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(investmentId);
+      }
+
+      match /investmentTxns/{txnId} {
+        allow get: if isOwner(userId) && isValidId(txnId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(txnId) &&
+          incoming().keys().hasAll(['userId', 'investmentId', 'txnType', 'amount', 'units', 'txnDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'investmentId', 'txnType', 'amount', 'units', 'txnDate', 'note', 'createdAt', 'updatedAt']) &&
+          isValidInvestmentTxn(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(txnId);
+      }
+
+      match /sipPlans/{sipId} {
+        allow get: if isOwner(userId) && isValidId(sipId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sipId) &&
+          incoming().keys().hasAll(['userId', 'name', 'monthlyAmount', 'startMonth', 'startDate', 'installmentDay', 'frequency', 'currentValue', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'fundName', 'provider', 'monthlyAmount', 'startMonth', 'startDate', 'installmentDay', 'frequency', 'endDate', 'currentValue', 'valuationDate', 'status', 'schemeCategory', 'folioNumber', 'totalInstallments', 'nominee', 'cancelDate', 'cancelReason', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidSipPlan(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(sipId) &&
+          isValidSipPlan(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fundName', 'provider', 'monthlyAmount', 'startMonth', 'startDate', 'installmentDay', 'frequency', 'endDate', 'currentValue', 'valuationDate', 'status', 'schemeCategory', 'folioNumber', 'totalInstallments', 'nominee', 'cancelDate', 'cancelReason', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sipId);
+      }
+
+      match /sipInstallments/{installmentId} {
+        allow get: if isOwner(userId) && isValidId(installmentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(installmentId) &&
+          incoming().keys().hasAll(['userId', 'sipId', 'monthKey', 'dueDate', 'amount', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'sipId', 'sipName', 'monthKey', 'dueDate', 'amount', 'status', 'paidDate', 'installmentNumber', 'actualAmountPaid', 'txnRef', 'note', 'createdAt', 'updatedAt']) &&
+          isValidSipInstallment(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(installmentId) &&
+          isValidSipInstallment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().sipId == existing().sipId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['sipName', 'monthKey', 'dueDate', 'amount', 'status', 'paidDate', 'installmentNumber', 'actualAmountPaid', 'txnRef', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(installmentId);
+      }
+
+      match /sipAmountChanges/{changeId} {
+        allow get: if isOwner(userId) && isValidId(changeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(changeId) &&
+          incoming().keys().hasAll(['userId', 'sipId', 'previousAmount', 'newAmount', 'effectiveMonth', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'sipId', 'previousAmount', 'newAmount', 'effectiveMonth', 'note', 'createdAt', 'updatedAt']) &&
+          isValidSipAmountChange(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(changeId);
+      }
+
+      match /sipStatusHistory/{changeId} {
+        allow get: if isOwner(userId) && isValidId(changeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(changeId) &&
+          incoming().keys().hasAll(['userId', 'sipId', 'previousStatus', 'newStatus', 'effectiveDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'sipId', 'previousStatus', 'newStatus', 'effectiveDate', 'reason', 'createdAt', 'updatedAt']) &&
+          isValidSipStatusChange(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(changeId);
+      }
+
+      match /recycleBin/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(itemId) &&
+          incoming().keys().hasAll(['userId', 'entityType', 'originalCollection', 'originalId', 'title', 'payloadJson', 'deletedAt', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'entityType', 'originalCollection', 'originalId', 'title', 'summary', 'payloadJson', 'deletedAt', 'createdAt', 'updatedAt']) &&
+          isValidRecycleBinItem(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /otherAssets/{assetId} {
+        allow get: if isOwner(userId) && isValidId(assetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(assetId) &&
+          incoming().keys().hasAll(['userId', 'name', 'category', 'purchaseValue', 'currentValue', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'category', 'purchaseDate', 'purchaseValue', 'currentValue', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidOtherAsset(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(assetId) &&
+          isValidOtherAsset(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'purchaseDate', 'purchaseValue', 'currentValue', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(assetId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(transactionId) &&
+          incoming().keys().hasAll(['userId', 'txnType', 'category', 'amount', 'txnDate', 'paymentMethod', 'recurring', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'txnType', 'category', 'amount', 'txnDate', 'paymentMethod', 'description', 'recurring', 'recurringFreq', 'status', 'linkedType', 'linkedId', 'createdAt', 'updatedAt']) &&
+          isValidTransaction(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(transactionId) &&
+          isValidTransaction(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['txnType', 'category', 'amount', 'txnDate', 'paymentMethod', 'description', 'recurring', 'recurringFreq', 'status', 'linkedType', 'linkedId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      match /liabilities/{liabilityId} {
+        allow get: if isOwner(userId) && isValidId(liabilityId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(liabilityId) &&
+          incoming().keys().hasAll(['userId', 'name', 'category', 'lender', 'originalAmount', 'outstandingAmount', 'interestRate', 'startDate', 'emiAmount', 'paymentFreq', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'category', 'lender', 'originalAmount', 'outstandingAmount', 'interestRate', 'startDate', 'endDate', 'emiAmount', 'paymentFreq', 'nextEmiDate', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidLiability(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(liabilityId) &&
+          isValidLiability(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'lender', 'originalAmount', 'outstandingAmount', 'interestRate', 'startDate', 'endDate', 'emiAmount', 'paymentFreq', 'nextEmiDate', 'status', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(liabilityId);
+      }
+
+      match /loanRepayments/{repaymentId} {
+        allow get: if isOwner(userId) && isValidId(repaymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(repaymentId) &&
+          incoming().keys().hasAll(['userId', 'liabilityId', 'amount', 'principalComponent', 'interestComponent', 'paymentDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'liabilityId', 'amount', 'principalComponent', 'interestComponent', 'paymentDate', 'note', 'createdAt', 'updatedAt']) &&
+          isValidLoanRepayment(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(repaymentId);
+      }
+
+      match /documents/{documentId} {
+        allow get: if isOwner(userId) && isValidId(documentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(documentId) &&
+          incoming().keys().hasAll(['userId', 'title', 'category', 'linkedType', 'fileName', 'mimeType', 'fileSizeBytes', 'uploadDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'category', 'linkedType', 'linkedId', 'linkedName', 'fileName', 'mimeType', 'fileSizeBytes', 'localUri', 'uploadDate', 'description', 'createdAt', 'updatedAt']) &&
+          isValidDocumentRecord(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(documentId) &&
+          isValidDocumentRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'linkedType', 'linkedId', 'linkedName', 'description', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(documentId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(reminderId) &&
+          incoming().keys().hasAll(['userId', 'title', 'category', 'dueDate', 'advanceDays', 'recurringFreq', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'category', 'dueDate', 'advanceDays', 'recurringFreq', 'amount', 'completed', 'sourceKey', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidReminder(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(reminderId) &&
+          isValidReminder(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'dueDate', 'advanceDays', 'recurringFreq', 'amount', 'completed', 'sourceKey', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /netWorthSnapshots/{snapshotId} {
+        allow get: if isOwner(userId) && isValidId(snapshotId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(snapshotId) &&
+          incoming().keys().hasAll(['userId', 'monthKey', 'totalAssets', 'totalLiabilities', 'netWorth', 'propertyTotal', 'fdTotal', 'investmentTotal', 'savingsTotal', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'monthKey', 'totalAssets', 'totalLiabilities', 'netWorth', 'propertyTotal', 'fdTotal', 'investmentTotal', 'savingsTotal', 'otherAssetsTotal', 'createdAt', 'updatedAt']) &&
+          isValidNetWorthSnapshot(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(snapshotId) &&
+          isValidNetWorthSnapshot(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['totalAssets', 'totalLiabilities', 'netWorth', 'propertyTotal', 'fdTotal', 'investmentTotal', 'savingsTotal', 'otherAssetsTotal', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(snapshotId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'action', 'entityType', 'entitySummary', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'action', 'entityType', 'entitySummary', 'createdAt']) &&
+          isValidAuditLog(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /familyMembers/{memberId} {
+        allow get: if isOwner(userId) && isValidId(memberId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(memberId) &&
+          incoming().keys().hasAll(['userId', 'name', 'relationship', 'canViewAssets', 'canViewLiabilities', 'canViewDocuments', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'relationship', 'email', 'canViewAssets', 'canViewLiabilities', 'canViewDocuments', 'status', 'createdAt', 'updatedAt']) &&
+          isValidFamilyMember(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(memberId) &&
+          isValidFamilyMember(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'email', 'canViewAssets', 'canViewLiabilities', 'canViewDocuments', 'status', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(memberId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "WealthVault",
+  "description": "Personal wealth, asset, liability, document, reminder, and AI-assisted financial management app for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

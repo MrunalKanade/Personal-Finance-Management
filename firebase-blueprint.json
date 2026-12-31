@@ -1,0 +1,576 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, privacy settings, and liquid savings balance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address from Google Sign-In." },
+        "phoneNumber": { "type": "string" },
+        "dateOfBirth": { "type": "string", "description": "ISO date YYYY-MM-DD." },
+        "address": { "type": "string" },
+        "country": { "type": "string" },
+        "photoLocalUri": { "type": "string", "description": "Private content:// photo URI." },
+        "baseCurrency": { "type": "string", "enum": ["INR", "USD", "EUR"], "description": "Default currency code." },
+        "numberFormat": { "type": "string", "enum": ["INDIAN", "INTL"] },
+        "dateFormat": { "type": "string", "enum": ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] },
+        "financialYearStart": { "type": "string", "enum": ["APRIL", "JANUARY"] },
+        "defaultDashboardPeriod": { "type": "string", "enum": ["THIS_MONTH", "LAST_MONTH", "LAST_3_MONTHS", "THIS_FY", "LAST_FY", "CUSTOM"] },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "sidebarCompact": { "type": "boolean" },
+        "dashShowCharts": { "type": "boolean" },
+        "dashShowQuickActions": { "type": "boolean" },
+        "dashShowRecentActivity": { "type": "boolean" },
+        "notifSip": { "type": "boolean" },
+        "notifFd": { "type": "boolean" },
+        "notifEmi": { "type": "boolean" },
+        "notifBills": { "type": "boolean" },
+        "notifTax": { "type": "boolean" },
+        "notifInvestments": { "type": "boolean" },
+        "notifSecurity": { "type": "boolean" },
+        "totpEnabled": { "type": "boolean" },
+        "totpRecoveryHashes": { "type": "array", "items": { "type": "string" }, "description": "SHA-256 hex hashes of unused single-use recovery codes (never plaintext)." },
+        "totpLastUsedStep": { "type": "integer" },
+        "totpFailedAttempts": { "type": "integer" },
+        "totpLockoutUntilMs": { "type": "integer" },
+        "totpEnrolledAt": { "type": "string" },
+        "savingsBalance": { "type": "number", "description": "Liquid bank & cash savings balance in INR." },
+        "hideBalances": { "type": "boolean", "description": "Whether to mask sensitive balances on screen." },
+        "aiConsentAccepted": { "type": "boolean", "description": "Whether user consented to send anonymized portfolio summaries to Gemini AI." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "baseCurrency", "savingsBalance", "hideBalances", "aiConsentAccepted", "createdAt", "updatedAt"]
+    },
+    "LoginSessionRecord": {
+      "title": "LoginSessionRecord",
+      "description": "Tracked device session entry for login activity and app-level revocation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "platform": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "lastActiveIso": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceId", "deviceName", "platform", "lastActiveIso", "status", "createdAt", "updatedAt"]
+    },
+    "PropertyRecord": {
+      "title": "PropertyRecord",
+      "description": "Real estate asset with ownership share and valuation metrics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "propertyType": { "type": "string", "enum": ["HOUSE", "APARTMENT", "LAND", "COMMERCIAL", "OTHER"] },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "purchaseDate": { "type": "string", "description": "ISO date YYYY-MM-DD." },
+        "purchasePrice": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "ownershipType": { "type": "string", "enum": ["SOLE", "JOINT", "FAMILY"] },
+        "ownershipPct": { "type": "number" },
+        "area": { "type": "number" },
+        "areaUnit": { "type": "string", "enum": ["SQFT", "SQM", "ACRE", "GUNTHA"] },
+        "registrationRef": { "type": "string" },
+        "loanRef": { "type": "string" },
+        "registrationCharges": { "type": "number" },
+        "additionalCosts": { "type": "number" },
+        "outstandingLoanAmount": { "type": "number" },
+        "monthlyRentalIncome": { "type": "number" },
+        "annualMaintenance": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "propertyType", "city", "purchaseDate", "purchasePrice", "currentValue", "ownershipType", "ownershipPct", "area", "areaUnit", "createdAt", "updatedAt"]
+    },
+    "ValuationHistory": {
+      "title": "ValuationHistory",
+      "description": "Historical estimated market value entry linked to a property.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "estimatedValue": { "type": "number" },
+        "valuationDate": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "propertyId", "estimatedValue", "valuationDate", "createdAt", "updatedAt"]
+    },
+    "FixedDeposit": {
+      "title": "FixedDeposit",
+      "description": "Cumulative or non-cumulative fixed deposit account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bankName": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "principal": { "type": "number" },
+        "interestRate": { "type": "number" },
+        "startDate": { "type": "string" },
+        "maturityDate": { "type": "string" },
+        "durationMonths": { "type": "integer" },
+        "fdType": { "type": "string", "enum": ["CUMULATIVE", "NON_CUMULATIVE"] },
+        "compoundingFreq": { "type": "string", "enum": ["MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"] },
+        "payoutFreq": { "type": "string", "enum": ["ON_MATURITY", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"] },
+        "confirmedMaturity": { "type": "number" },
+        "nominee": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "MATURED", "CLOSED"] },
+        "closureType": { "type": "string", "enum": ["NONE", "MATURED", "PREMATURE"] },
+        "closureDate": { "type": "string" },
+        "actualMaturityAmount": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bankName", "referenceNo", "principal", "interestRate", "startDate", "maturityDate", "durationMonths", "fdType", "compoundingFreq", "payoutFreq", "status", "createdAt", "updatedAt"]
+    },
+    "FdRenewal": {
+      "title": "FdRenewal",
+      "description": "Renewal log entry for a fixed deposit.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fdId": { "type": "string" },
+        "previousMaturityDate": { "type": "string" },
+        "newMaturityDate": { "type": "string" },
+        "previousPrincipal": { "type": "number" },
+        "newPrincipal": { "type": "number" },
+        "newInterestRate": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fdId", "previousMaturityDate", "newMaturityDate", "previousPrincipal", "newPrincipal", "newInterestRate", "createdAt", "updatedAt"]
+    },
+    "InvestmentRecord": {
+      "title": "InvestmentRecord",
+      "description": "Tracked investment holding across asset classes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["MUTUAL_FUND", "STOCK", "SIP", "PPF", "EPF", "BOND", "GOLD", "SILVER", "OTHER"] },
+        "provider": { "type": "string" },
+        "investmentDate": { "type": "string" },
+        "investedAmount": { "type": "number" },
+        "units": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "valuationDate": { "type": "string" },
+        "maturityDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REDEEMED", "MATURED"] },
+        "schemeType": { "type": "string" },
+        "folioNumber": { "type": "string" },
+        "investmentMode": { "type": "string", "enum": ["LUMP_SUM", "SIP"] },
+        "purchaseNav": { "type": "number" },
+        "currentNav": { "type": "number" },
+        "tickerSymbol": { "type": "string" },
+        "exchange": { "type": "string" },
+        "purchasePrice": { "type": "number" },
+        "currentPrice": { "type": "number" },
+        "brokerageCharges": { "type": "number" },
+        "accountNumber": { "type": "string" },
+        "openingDate": { "type": "string" },
+        "interestRate": { "type": "number" },
+        "withdrawalEligibilityDate": { "type": "string" },
+        "nominee": { "type": "string" },
+        "customCategory": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "provider", "investmentDate", "investedAmount", "units", "currentValue", "status", "createdAt", "updatedAt"]
+    },
+    "InvestmentTxn": {
+      "title": "InvestmentTxn",
+      "description": "Cash flow transaction linked to an investment for return and XIRR tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "investmentId": { "type": "string" },
+        "txnType": { "type": "string", "enum": ["BUY", "SIP", "WITHDRAWAL", "DIVIDEND"] },
+        "amount": { "type": "number" },
+        "units": { "type": "number" },
+        "txnDate": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "investmentId", "txnType", "amount", "units", "txnDate", "createdAt", "updatedAt"]
+    },
+    "CashTransaction": {
+      "title": "CashTransaction",
+      "description": "Income, expense, or internal transfer record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txnType": { "type": "string", "enum": ["INCOME", "EXPENSE", "TRANSFER"] },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "txnDate": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "description": { "type": "string" },
+        "recurring": { "type": "boolean" },
+        "recurringFreq": { "type": "string", "enum": ["NONE", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"] },
+        "status": { "type": "string", "enum": ["ACTUAL", "EXPECTED"] },
+        "linkedType": { "type": "string", "enum": ["NONE", "PROPERTY", "FD", "INVESTMENT", "SIP", "LIABILITY", "OTHER_ASSET"] },
+        "linkedId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txnType", "category", "amount", "txnDate", "paymentMethod", "recurring", "createdAt", "updatedAt"]
+    },
+    "SipPlan": {
+      "title": "SipPlan",
+      "description": "Systematic Investment Plan with automated installment scheduling and valuation tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "fundName": { "type": "string" },
+        "provider": { "type": "string" },
+        "monthlyAmount": { "type": "number" },
+        "startMonth": { "type": "string" },
+        "startDate": { "type": "string" },
+        "installmentDay": { "type": "integer" },
+        "frequency": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "QUARTERLY"] },
+        "endDate": { "type": "string" },
+        "currentValue": { "type": "number" },
+        "valuationDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "UPCOMING", "DUE", "PAID", "MISSED", "SKIPPED", "PAUSED", "COMPLETED", "CANCELLED"] },
+        "schemeCategory": { "type": "string" },
+        "folioNumber": { "type": "string" },
+        "totalInstallments": { "type": "integer" },
+        "nominee": { "type": "string" },
+        "cancelDate": { "type": "string" },
+        "cancelReason": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "monthlyAmount", "startMonth", "startDate", "installmentDay", "frequency", "currentValue", "status", "createdAt", "updatedAt"]
+    },
+    "SipInstallment": {
+      "title": "SipInstallment",
+      "description": "Individual scheduled or paid SIP installment row with deterministic ID to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sipId": { "type": "string" },
+        "sipName": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "UPCOMING", "DUE", "PAID", "MISSED", "SKIPPED", "CANCELLED"] },
+        "paidDate": { "type": "string" },
+        "installmentNumber": { "type": "integer" },
+        "actualAmountPaid": { "type": "number" },
+        "txnRef": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sipId", "monthKey", "dueDate", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "SipAmountChange": {
+      "title": "SipAmountChange",
+      "description": "Immutable history record of SIP installment amount changes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sipId": { "type": "string" },
+        "previousAmount": { "type": "number" },
+        "newAmount": { "type": "number" },
+        "effectiveMonth": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sipId", "previousAmount", "newAmount", "effectiveMonth", "createdAt", "updatedAt"]
+    },
+    "SipStatusChange": {
+      "title": "SipStatusChange",
+      "description": "Immutable history record of SIP lifecycle status transitions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sipId": { "type": "string" },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string" },
+        "effectiveDate": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sipId", "previousStatus", "newStatus", "effectiveDate", "createdAt", "updatedAt"]
+    },
+    "RecycleBinItem": {
+      "title": "RecycleBinItem",
+      "description": "Soft-deleted WealthVault record snapshot for restore or permanent deletion.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entityType": { "type": "string" },
+        "originalCollection": { "type": "string" },
+        "originalId": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "deletedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entityType", "originalCollection", "originalId", "title", "payloadJson", "deletedAt", "createdAt", "updatedAt"]
+    },
+    "OtherAssetRecord": {
+      "title": "OtherAssetRecord",
+      "description": "Other personal assets such as vehicles, jewelry, collectibles, or receivables.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["VEHICLE", "JEWELRY", "ART_COLLECTIBLE", "RECEIVABLE", "BUSINESS_EQUITY", "CASH_RESERVE", "OTHER"] },
+        "purchaseDate": { "type": "string" },
+        "purchaseValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "purchaseValue", "currentValue", "createdAt", "updatedAt"]
+    },
+    "LiabilityRecord": {
+      "title": "LiabilityRecord",
+      "description": "Loan or liability account with EMI schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["HOME_LOAN", "PERSONAL_LOAN", "VEHICLE_LOAN", "EDUCATION_LOAN", "OTHER"] },
+        "lender": { "type": "string" },
+        "originalAmount": { "type": "number" },
+        "outstandingAmount": { "type": "number" },
+        "interestRate": { "type": "number" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "emiAmount": { "type": "number" },
+        "paymentFreq": { "type": "string", "enum": ["MONTHLY", "QUARTERLY", "YEARLY"] },
+        "nextEmiDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CLOSED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "lender", "originalAmount", "outstandingAmount", "interestRate", "startDate", "emiAmount", "paymentFreq", "status", "createdAt", "updatedAt"]
+    },
+    "LoanRepayment": {
+      "title": "LoanRepayment",
+      "description": "Repayment entry logged against a liability.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "liabilityId": { "type": "string" },
+        "amount": { "type": "number" },
+        "principalComponent": { "type": "number" },
+        "interestComponent": { "type": "number" },
+        "paymentDate": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "liabilityId", "amount", "principalComponent", "interestComponent", "paymentDate", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Metadata and private device-scoped URI for a financial document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["SALE_DEED", "REGISTRATION", "FD_RECEIPT", "BANK_STATEMENT", "INVESTMENT_STATEMENT", "TAX_RECEIPT", "INSURANCE", "LOAN_DOC", "OTHER"] },
+        "linkedType": { "type": "string", "enum": ["NONE", "PROPERTY", "FD", "INVESTMENT", "SIP", "LIABILITY", "OTHER_ASSET"] },
+        "linkedId": { "type": "string" },
+        "linkedName": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "localUri": { "type": "string" },
+        "uploadDate": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "linkedType", "fileName", "mimeType", "fileSizeBytes", "uploadDate", "createdAt", "updatedAt"]
+    },
+    "ReminderRecord": {
+      "title": "ReminderRecord",
+      "description": "Financial reminder with due date, advance window, and recurrence.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["FD_MATURITY", "PROPERTY_TAX", "INSURANCE", "EMI", "CREDIT_CARD", "UTILITY", "ELECTRICITY", "WATER", "PPF", "SIP", "INCOME_TAX", "ADVANCE_TAX", "CUSTOM"] },
+        "dueDate": { "type": "string" },
+        "advanceDays": { "type": "integer" },
+        "recurringFreq": { "type": "string", "enum": ["NONE", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"] },
+        "amount": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "sourceKey": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "dueDate", "advanceDays", "recurringFreq", "completed", "createdAt", "updatedAt"]
+    },
+    "NetWorthSnapshot": {
+      "title": "NetWorthSnapshot",
+      "description": "Monthly net worth snapshot for trend analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "totalAssets": { "type": "number" },
+        "totalLiabilities": { "type": "number" },
+        "netWorth": { "type": "number" },
+        "propertyTotal": { "type": "number" },
+        "fdTotal": { "type": "number" },
+        "investmentTotal": { "type": "number" },
+        "savingsTotal": { "type": "number" },
+        "otherAssetsTotal": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "monthKey", "totalAssets", "totalLiabilities", "netWorth", "propertyTotal", "fdTotal", "investmentTotal", "savingsTotal", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security audit entry for financial record operations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entitySummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "entityType", "entitySummary", "createdAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Future-ready family wealth profile with explicit permission flags.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "relationship": { "type": "string" },
+        "email": { "type": "string" },
+        "canViewAssets": { "type": "boolean" },
+        "canViewLiabilities": { "type": "boolean" },
+        "canViewDocuments": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "relationship", "canViewAssets", "canViewLiabilities", "canViewDocuments", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user WealthVault profile and privacy settings."
+    },
+    "/users/{userId}/loginSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LoginSessionRecord" },
+      "description": "Tracked active and revoked app sessions per device."
+    },
+    "/users/{userId}/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/PropertyRecord" },
+      "description": "User real estate portfolio."
+    },
+    "/users/{userId}/valuationHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/ValuationHistory" },
+      "description": "Historical property valuation entries."
+    },
+    "/users/{userId}/fixedDeposits/{fdId}": {
+      "schema": { "$ref": "#/entities/FixedDeposit" },
+      "description": "User fixed deposits."
+    },
+    "/users/{userId}/fdRenewals/{renewalId}": {
+      "schema": { "$ref": "#/entities/FdRenewal" },
+      "description": "Fixed deposit renewal history."
+    },
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": { "$ref": "#/entities/InvestmentRecord" },
+      "description": "User investment holdings."
+    },
+    "/users/{userId}/investmentTxns/{txnId}": {
+      "schema": { "$ref": "#/entities/InvestmentTxn" },
+      "description": "Investment cash flow transactions."
+    },
+    "/users/{userId}/sipPlans/{sipId}": {
+      "schema": { "$ref": "#/entities/SipPlan" },
+      "description": "Systematic Investment Plans."
+    },
+    "/users/{userId}/sipInstallments/{installmentId}": {
+      "schema": { "$ref": "#/entities/SipInstallment" },
+      "description": "Automated SIP installment schedules."
+    },
+    "/users/{userId}/sipAmountChanges/{changeId}": {
+      "schema": { "$ref": "#/entities/SipAmountChange" },
+      "description": "Immutable SIP installment amount change history."
+    },
+    "/users/{userId}/sipStatusHistory/{changeId}": {
+      "schema": { "$ref": "#/entities/SipStatusChange" },
+      "description": "Immutable SIP lifecycle status change history."
+    },
+    "/users/{userId}/recycleBin/{itemId}": {
+      "schema": { "$ref": "#/entities/RecycleBinItem" },
+      "description": "Soft-deleted records awaiting restore or permanent deletion."
+    },
+    "/users/{userId}/otherAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/OtherAssetRecord" },
+      "description": "Other personal assets."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CashTransaction" },
+      "description": "Income, expenses, and internal transfers."
+    },
+    "/users/{userId}/liabilities/{liabilityId}": {
+      "schema": { "$ref": "#/entities/LiabilityRecord" },
+      "description": "User loans and liabilities."
+    },
+    "/users/{userId}/loanRepayments/{repaymentId}": {
+      "schema": { "$ref": "#/entities/LoanRepayment" },
+      "description": "Loan repayment records."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document Vault metadata and private local URI references."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderRecord" },
+      "description": "Financial reminders and due dates."
+    },
+    "/users/{userId}/netWorthSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/NetWorthSnapshot" },
+      "description": "Monthly net worth snapshots."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail entries."
+    },
+    "/users/{userId}/familyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Future family wealth member permissions."
+    }
+  }
+}
